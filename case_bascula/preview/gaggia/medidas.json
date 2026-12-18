@@ -1,0 +1,21 @@
+{
+ "altura_bajo_maquina": 40,
+ "patas_suben": 32.0,
+ "altura_total": 411.0,
+ "aire_sobre_bracket": 5.0,
+ "aire_lados": 5.5,
+ "charola_a_bracket": 8.0,
+ "taza_sin_fondo": 90.0,
+ "taza_original": 65.0,
+ "bascula_sube": 2.2,
+ "carga_descentrada": [
+  4.7,
+  8.9
+ ],
+ "pantalla": [
+  -0.08,
+  21.04,
+  44.22,
+  19.8
+ ]
+}

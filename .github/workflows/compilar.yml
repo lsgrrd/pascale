@@ -1,0 +1,23 @@
+name: compilar
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: extractions/setup-just@v3
+      - run: just install
+      - run: just test-tactil
+      - run: just test-zenith
+      - run: cp env.example.h env.h && just build
+      - run: just zenith pro
+      - run: just install-zenith && just zenith esp8266

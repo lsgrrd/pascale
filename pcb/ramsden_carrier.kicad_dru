@@ -1,0 +1,5 @@
+(version 1)
+# The LilyGo GND header pins are also joined inside the module, one thermal spoke is enough
+(rule "lilygo_gnd_spokes"
+	(constraint min_resolved_spokes 1)
+	(condition "A.memberOfFootprint('U1')"))

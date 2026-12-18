@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "pascale")(type "KiCad")(uri "${KIPRJMOD}/lib/pascale.pretty")(options "")(descr "paSCALE Horizon"))
+)

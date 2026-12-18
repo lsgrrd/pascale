@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case T-Display S3 AMOLED</title>
+<style>
+  :root { --bg: #f4f4f2; --fg: #222; --panel: #ffffffd9; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1d1f22; --fg: #e8e8e8; --panel: #2a2d31d9; } }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px system-ui, sans-serif; }
+  #ui { position: fixed; top: 12px; left: 12px; background: var(--panel); padding: 10px 12px; border-radius: 8px; }
+  #ui label { display: block; margin: 4px 0; cursor: pointer; }
+  #ui input[type=range] { width: 160px; }
+  #ui a { color: inherit; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <b>Case T-Display S3 AMOLED</b>
+  <label><input type="checkbox" id="stand" checked> Soporte</label>
+  <label><input type="checkbox" id="front" checked> Bisel</label>
+  <label><input type="checkbox" id="board" checked> Placa</label>
+  <label><input type="checkbox" id="keys" checked> Teclas</label>
+  <label class="scale"><input type="checkbox" id="platform" checked> Plataforma</label>
+  <label class="scale"><input type="checkbox" id="cell" checked> Celda y módulos</label>
+  <label class="scale"><input type="checkbox" id="v60" checked> Soporte V60</label>
+  <label>Separar piezas <input type="range" id="explode" min="0" max="40" value="0"></label>
+  <small>Arrastra para girar, rueda para zoom</small><br>
+  <small><a id="other" href="#"></a></small>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const TILT = 30 * Math.PI / 180;
+const out = new THREE.Vector3(0, -Math.cos(TILT), Math.sin(TILT)); // screen normal
+
+const scene = new THREE.Scene();
+THREE.Object3D.DefaultUp.set(0, 0, 1);
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 1, 2000);
+camera.up.set(0, 0, 1);
+camera.position.set(-120, -230, 150);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 5, 18);
+controls.update();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.7);
+sun.position.set(-60, -120, 160);
+scene.add(sun);
+
+const parts = {};
+const loader = new THREE.STLLoader();
+function load(name, file, color) {
+  loader.load(file, geo => {
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.05 }));
+    scene.add(mesh);
+    parts[name] = mesh;
+    apply();
+  });
+}
+const SCALE = new URLSearchParams(location.search).has("scale");
+const other = document.getElementById("other");
+other.textContent = SCALE ? "Ver versión sin báscula" : "Ver versión con báscula";
+other.href = SCALE ? "?" : "?scale";
+document.querySelectorAll(".scale").forEach(el => el.style.display = SCALE ? "" : "none");
+if (SCALE) {
+  camera.position.set(-330, -380, 300);
+  controls.target.set(0, 60, 70);
+  controls.update();
+  load("platform", "preview/platform.stl", 0xb8bcc2);
+  load("cell", "preview/cell.stl", 0x6f8fb0);
+  load("v60", "preview/v60.stl", 0x2b2b2b);
+}
+load("stand", SCALE ? "stand_scale_usb_left.stl" : "stand_usb_left.stl", 0x8c8f94);
+load("front", "preview/front.stl", 0x3d4148);
+load("board", "preview/board.stl", 0x0d0d0d);
+load("keys", "preview/keys.stl", 0xd9d4c7);
+
+function apply() {
+  const e = +document.getElementById("explode").value;
+  for (const [name, mesh] of Object.entries(parts)) {
+    mesh.visible = document.getElementById(name).checked;
+    if (name === "keys") { mesh.position.set(0, 0, e); continue; }
+    if (name === "platform") { mesh.position.set(0, 0, 1.5 * e); continue; }
+    if (name === "cell") { mesh.position.set(0, 0, 0.6 * e); continue; }
+    if (name === "v60") { mesh.position.set(0, 0, 2.5 * e); continue; }
+    const k = name === "front" ? 2 : name === "board" ? 1 : 0;
+    mesh.position.copy(out).multiplyScalar(e * k);
+  }
+}
+for (const id of ["stand", "front", "board", "keys", "platform", "cell", "v60", "explode"]) document.getElementById(id).addEventListener("input", apply);
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+(function loop() { requestAnimationFrame(loop); renderer.render(scene, camera); })();
+</script>
+</body>
+</html>

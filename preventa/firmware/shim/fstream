@@ -1,0 +1,12 @@
+// La página no tiene archivos: los de sim.cpp siempre "no existen"
+#pragma once
+#include <sstream>
+#include <ios>
+_LIBCPP_BEGIN_NAMESPACE_STD
+template <class C, class T> class basic_ifstream : public basic_istringstream<C, T> {
+ public: template <class... A> basic_ifstream(A...) { this->setstate(ios_base::failbit); }
+};
+template <class C, class T> class basic_ofstream : public basic_ostringstream<C, T> {
+ public: template <class... A> basic_ofstream(A...) { this->setstate(ios_base::failbit); }
+};
+_LIBCPP_END_NAMESPACE_STD

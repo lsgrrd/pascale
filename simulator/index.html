@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador de la báscula</title>
+<style>
+:root { color-scheme: light dark; --bg:#f6f4f0; --panel:#fff; --tx:#1d1b18; --mu:#69635a; --bd:#d6d1c7; --on:#1d1b18; --onTx:#fff }
+@media (prefers-color-scheme: dark) { :root { --bg:#191816; --panel:#22201d; --tx:#f1eee8; --mu:#a8a196; --bd:#3d3934; --on:#f1eee8; --onTx:#191816 } }
+* { box-sizing: border-box }
+body { margin:0; background:var(--bg); color:var(--tx); font:15px/1.45 "Ubuntu Sans", Ubuntu, system-ui, sans-serif }
+main { max-width:900px; margin:0 auto; padding:20px 16px 40px }
+canvas { display:block; width:100%; background:#000; border:10px solid #0c0c0b; border-radius:22px; outline:1px solid var(--bd) }
+#zenith { width:240px; margin:12px 0; border-width:8px; border-radius:14px }
+h2 { font-size:15px; font-weight:600; margin:0 0 10px }
+.tabs { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px }
+.panels { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); gap:14px; margin-top:16px }
+section { background:var(--panel); border:1px solid var(--bd); border-radius:12px; padding:14px }
+.row { display:flex; flex-wrap:wrap; gap:8px }
+button, select { font:inherit; color:inherit; background:transparent; border:1px solid var(--bd); border-radius:8px; padding:7px 12px; cursor:pointer }
+button:hover { border-color:var(--mu) }
+button[aria-pressed=true], button.main { background:var(--on); color:var(--onTx); border-color:var(--on) }
+:focus-visible { outline:2px solid #4a90c4; outline-offset:2px }
+label { display:grid; gap:4px; margin-top:12px; color:var(--mu) }
+label span { display:flex; justify-content:space-between }
+label b { color:var(--tx); font-weight:500; font-variant-numeric:tabular-nums }
+input[type=range], select { width:100% }
+.check { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--tx) }
+#liveText { margin:10px 0 0; color:var(--mu) }
+[hidden] { display:none !important }
+#phone iframe { display:block; width:100%; max-width:390px; height:560px; margin-top:12px; border:1px solid var(--bd); border-radius:12px; background:#000 }
+#off { display:none; margin:0 0 12px; padding:10px 14px; border:1px solid #c9772b; border-radius:8px }
+</style>
+</head>
+<body>
+<main>
+  <p id="off" role="alert">El simulador se detuvo. Vuelve a correr <code>just sim</code> y esta página se reconecta sola.</p>
+  <div class="tabs" id="tabs">
+    <button data-v="2">Principal</button><button data-v="4">Historial</button>
+    <button data-v="1">Temperatura</button><button data-v="5">Consumo</button><button data-v="3">Menú</button>
+  </div>
+  <canvas id="screen" width="536" height="240" role="img" aria-label="Pantalla de la báscula"></canvas>
+  <div class="panels">
+    <section id="phone" hidden>
+      <h2>Tu celular</h2>
+      <p>Es la página que verías al escanear el código. Aquí es de mentira: no escribas tu contraseña real, cualquiera de 8 letras conecta y «incorrecta» falla. Nada se guarda ni se manda.</p>
+      <div class="row"><button class="main" id="scan">Escanear el código</button></div>
+      <iframe title="Página del celular" hidden></iframe>
+    </section>
+    <section id="doom" hidden>
+      <h2>DOOM</h2>
+      <p>Con el teclado: ← → giran (BOOT y MENÚ), ↑ empuja la báscula para caminar, Mayús empuja más fuerte para correr, espacio dispara (tara) y E abre puertas (BOOT y MENÚ juntos). Sostén E para salir.</p>
+    </section>
+    <section id="game" hidden>
+      <h2>Juegos</h2>
+      <p>Con el teclado: ← es BOOT, → es MENÚ, espacio es la tara y ↑ empuja la báscula, cada vez más fuerte mientras la sostienes. También puedes empujar con la barra.</p>
+      <label><span>Tu mano <b id="handV">0 g</b></span><input type="range" id="hand" min="0" max="300" step="0.5" value="0"></label>
+    </section>
+    <section>
+      <h2>Zenith</h2>
+      <p>La mini pantalla, con lo que la báscula le manda por radio. Para enlazarla: Menú, zenith y BOOT.</p>
+      <canvas id="zenith" width="240" height="240" role="img" aria-label="Pantalla de la Zenith"></canvas>
+      <div class="row">
+        <button data-a="zenith" data-x="nueva">Como nueva</button><button data-a="zenith" data-x="conectar">Desconectar o conectar</button>
+        <button data-a="zenith" data-x="nadir">Apagar o prender la báscula</button>
+      </div>
+    </section>
+    <section id="real">
+      <h2>Datos reales de tu cafetera</h2>
+      <div class="row"><button id="live" aria-pressed="false">En vivo</button></div>
+      <p id="liveText" role="status"></p>
+      <label>Repetir un shot <select id="shots"><option value="">Elige un shot</option></select></label>
+      <label>Repetir un encendido <select id="heats"><option value="">Elige un encendido</option></select></label>
+    </section>
+    <section>
+      <h2>Café simulado</h2>
+      <div class="row">
+        <button class="main" data-a="shot">Hacer un shot</button>
+        <button id="pump" data-a="palanca" aria-pressed="false">Bomba</button>
+      </div>
+      <label>Figura
+        <select id="figura">
+          <option value="-1">Al azar en cada shot</option><option value="0">Esfera</option><option value="1">Semillas</option>
+          <option value="2">Toro</option><option value="3">Ondas</option><option value="4">Cristal</option><option value="5">Sol</option><option value="6">Pozo</option>
+          <option value="7">Túnel</option><option value="8">Nudo</option><option value="9">Galaxia</option><option value="10">Hélice</option>
+          <option value="11">Hipercubo</option><option value="12">Atractor</option><option value="13">Montaña</option>
+        </select>
+      </label>
+      <label>Ritmo del café
+        <select id="ritmo"><option value="1">Ideal</option><option value="0.62">Rápido</option><option value="1.5">Lento</option></select>
+      </label>
+      <label>Taza en la báscula
+        <select id="cup">
+          <option value="0">Ninguna</option><option value="54.1">Espresso, 54 g</option>
+          <option value="124">La Marzocco, 124 g</option><option value="180.5">Grande, 180 g</option>
+          <option value="291">Loveramics azul, 291 g</option><option value="299">Loveramics gris, 299 g</option>
+          <option value="310">Loveramics negra, 310 g</option><option value="318">Loveramics rosa, 318 g</option>
+          <option value="100">Pesa de 100 g</option><option value="200">Pesa de 200 g</option>
+        </select>
+      </label>
+      <label><span>Peso extra <b id="pesoV">0.0 g</b></span><input type="range" id="peso" min="0" max="60" step="0.1" value="0"></label>
+    </section>
+    <section>
+      <h2>Botones de la báscula</h2>
+      <div class="row">
+        <button data-a="arranque">Encender báscula</button><button data-a="tara">Tara</button><button data-a="menu">MENÚ</button><button data-a="principal">MENÚ largo</button>
+        <button data-a="boot">BOOT</button><button data-a="dosis">BOOT doble</button><button data-a="mantenimiento">BOOT largo: limpieza hecha</button>
+        <button id="modo" data-a="silencio">Ambos: modo de sonido</button><button data-a="reposo">Screensaver</button>
+      </div>
+      <label><span><input type="checkbox" id="tactil"> Con los cuatro botones táctiles</span></label>
+      <div class="row" id="toques" hidden>
+        <button data-a="toque" data-x="0">−</button><button data-a="toque" data-x="1">modo</button><button data-a="toque" data-x="2">+</button><button data-a="toque" data-x="3">tara</button>
+        <button data-a="toquelargo" data-x="1">Sostener modo: principal</button><button data-a="toquelargo" data-x="3">Sostener tara: fijar dosis</button>
+      </div>
+      <label><span>Velocidad <b id="velV">1x</b></span><input type="range" id="vel" min="0" max="10" step="1" value="1"></label>
+    </section>
+    <section>
+      <h2>Sonidos</h2>
+      <div class="row" id="sounds"></div>
+      <label><span>Volumen en esta PC <b id="volV">50 %</b></span><input type="range" id="vol" min="0" max="100" step="5" value="50"></label>
+    </section>
+    <section>
+      <h2>Máquina simulada</h2>
+      <div class="row">
+        <button data-a="maquina" data-x="fria">Recién encendida</button><button data-a="maquina" data-x="lista">Lista</button>
+        <button data-a="maquina" data-x="vapor">Vapor</button><button data-a="contador" data-x="150">Toca backflush</button>
+        <button data-a="descalibrar">Descalibrar 3 %</button>
+      </div>
+      <label><span>Caldera <b id="tempV"></b></span><input type="range" id="temp" min="20" max="140" step="0.5" value="93.5"></label>
+      <label class="check"><input type="checkbox" id="bascula" checked> Báscula conectada</label>
+      <label class="check"><input type="checkbox" id="wifi" checked> WiFi conectado</label>
+      <label class="check"><input type="checkbox" id="sensor" checked> Sensor de temperatura</label>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+// El simulador pone el tamaño de su modelo en el canvas: 536x240 (Nadir) o 640x180 (Horizon)
+const W = $('screen').width, H = $('screen').height;
+$('screen').style.aspectRatio = W + '/' + H;
+const ctx = $('screen').getContext('2d'), img = ctx.createImageData(W, H);
+const zctx = $('zenith').getContext('2d'), zimg = zctx.createImageData(240, 240);
+const act = (a, v = '') => fetch(`/do?a=${a}&v=${encodeURIComponent(v)}`, { method: 'POST' }).then(sync).catch(() => {});
+
+// Horizon: el mouse es el dedo. Nadir no tiene pantalla táctil y no hace caso
+if (W === 640) {
+  const screen = $('screen');
+  let finger = false, sent = 0, line = Promise.resolve();  // line: uno tras otro, para que lleguen en orden
+  const touch = (e, down) => {
+    const box = screen.getBoundingClientRect();
+    const x = Math.round((e.clientX - box.left - screen.clientLeft) * W / screen.clientWidth);
+    const y = Math.round((e.clientY - box.top - screen.clientTop) * H / screen.clientHeight);
+    const where = `${Math.max(0, Math.min(W - 1, x))}_${Math.max(0, Math.min(H - 1, y))}_${down}`;
+    line = line.then(() => act('dedo', where));
+  };
+  screen.style.cursor = 'pointer';
+  screen.style.touchAction = 'none';
+  screen.onpointerdown = e => {
+    finger = true;
+    touch(e, 1);
+    try { screen.setPointerCapture(e.pointerId); } catch {}  // Para seguir el dedo aunque salga de la pantalla
+  };
+  screen.onpointermove = e => { if (finger && Date.now() - sent > 30) { sent = Date.now(); touch(e, 1); } };
+  screen.onpointerup = screen.onpointercancel = e => { if (finger) { finger = false; touch(e, 0); } };
+}
+
+// Imita al buzzer: onda cuadrada que resuena cerca de 2.7 kHz. El navegador solo deja sonar
+// después de un clic en la página
+let audio, osc, amp, soundAt = 0;
+addEventListener('pointerdown', () => {
+  if (audio) return audio.resume();
+  audio = new AudioContext();
+  osc = new OscillatorNode(audio, { type: 'square', frequency: 2700 });
+  amp = new GainNode(audio, { gain: 0 });
+  const body = new BiquadFilterNode(audio, { type: 'peaking', frequency: 2700, Q: 2.5, gain: 10 });
+  const thin = new BiquadFilterNode(audio, { type: 'highpass', frequency: 900 });
+  osc.connect(amp).connect(body).connect(thin).connect(audio.destination);
+  osc.start();
+}, true);
+function listen(steps) {
+  if (!audio || audio.state !== 'running') return;
+  if (soundAt < audio.currentTime + 0.02) soundAt = audio.currentTime + 0.08;
+  const volume = ($('vol').value / 100) ** 2 * 0.3;
+  for (let i = 0; i < steps.length; i += 2, soundAt += 0.004) {
+    if (steps[i]) osc.frequency.setValueAtTime(steps[i], soundAt);
+    amp.gain.setTargetAtTime(steps[i] ? steps[i + 1] / 10000 * volume : 0, soundAt, 0.001);
+  }
+}
+const soundNames = ['Encender', 'Tara', 'Tara automática', 'Botón', 'Cambio de canal', 'Volver a principal', 'Caldera lista',
+  'Vapor listo', 'Corta', 'Se te pasa', 'Shot perfecto', 'Shot bien', 'Shot pasado', 'Shot corto', 'Báscula conectada',
+  'Báscula perdida', 'Guardado', 'Recordatorio', 'Gota', 'Gota rápida', 'Gota lenta', 'Ya casi'];
+
+async function frame() {
+  let wait = 40;
+  try {
+    const px = new Uint16Array(await (await fetch('/frame?v=' + $('vel').value)).arrayBuffer());
+    listen(px.subarray(W * H));
+    for (let i = 0, j = 0; i < W * H; i++, j += 4) {
+      const c = px[i];
+      img.data[j] = (c >> 11) * 255 / 31; img.data[j + 1] = ((c >> 5) & 63) * 255 / 63;
+      img.data[j + 2] = (c & 31) * 255 / 31; img.data[j + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    const z = new Uint16Array(await (await fetch('/zenith')).arrayBuffer());
+    for (let i = 0, j = 0; i < 240 * 240; i++, j += 4) {
+      const c = z[i];
+      zimg.data[j] = (c >> 11) * 255 / 31; zimg.data[j + 1] = ((c >> 5) & 63) * 255 / 63;
+      zimg.data[j + 2] = (c & 31) * 255 / 31; zimg.data[j + 3] = 255;
+    }
+    zctx.putImageData(zimg, 0, 0);
+    $('off').style.display = 'none';
+  } catch { $('off').style.display = 'block'; wait = 1000; }
+  setTimeout(frame, wait);
+}
+
+async function sync() {
+  const s = await (await fetch('/state')).json();
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v == s.vista));
+  $('pump').setAttribute('aria-pressed', s.bomba);
+  $('modo').textContent = 'Ambos: ' + ['sin sonido', 'sonido moderado', 'sonido max FX'][s.sonido];
+  for (const k of ['bascula', 'wifi', 'sensor']) $(k).checked = s[k];
+  if (document.activeElement !== $('temp')) $('temp').value = s.temp;
+  if (s.redes < 0 && !$('phone').hidden) {
+    document.querySelector('#phone iframe').hidden = true;
+    $('scan').hidden = false;
+  }
+  $('phone').hidden = s.redes < 0;
+  $('scan').disabled = s.redes < 1;
+  gaming = s.juego >= 0;
+  playing = s.doom > 0 || gaming;
+  if ($('game').hidden && gaming) $('hand').value = hand = 0;
+  $('game').hidden = !gaming;
+  $('doom').hidden = !(s.doom > 0);
+  $('live').hidden = !s.broker;
+  $('live').setAttribute('aria-pressed', s.fuente === 1);
+  $('liveText').textContent = s.fuente === 1
+    ? (s.rechazado ? 'Home Assistant pide usuario: pon MQTT_USER y MQTT_PASSWORD en .env y vuelve a correr just sim' : s.hace < 0 ? 'Conectando con la báscula…' : s.hace > 20 ? `Sin datos de la báscula desde hace ${s.hace} s` : 'Recibiendo lo que mide la báscula')
+    : s.fuente === 0 ? 'Ahora ves la máquina simulada' : 'Repitiendo datos guardados en Home Assistant';
+  if (s.fuente !== 2) $('shots').value = '';
+  if (s.fuente !== 3) $('heats').value = '';
+  $('vel').disabled = s.fuente === 1;
+  $('tempV').textContent = (+$('temp').value).toFixed(1) + '°';
+}
+
+// En los juegos la mano empuja poco a poco, para poder atinarle
+let gaming = false, hand = 0;
+function push(grams) {
+  hand = Math.max(0, Math.min(300, grams));
+  $('hand').value = hand;
+  $('handV').textContent = Math.round(hand) + ' g';
+  fetch('/do?a=pedal&v=' + hand, { method: 'POST' }).catch(() => {});
+}
+$('hand').oninput = e => push(+e.target.value);
+let pushed = false;
+setInterval(() => {
+  if (!gaming) return;
+  const down = held.has('ArrowUp');
+  if (down) push(hand + 9);
+  else if (pushed && hand > 0) push(hand - 16);
+  if (down || !hand) pushed = down;
+}, 50);
+
+// En DOOM el teclado son los botones de la báscula, sostenidos de verdad
+let playing = false, sentPad = '';
+const held = new Set(), doomKeys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE'];
+function pad() {
+  const on = k => held.has(k), buttons = (on('ArrowLeft') ? 1 : 0) | (on('ArrowRight') ? 2 : 0) | (on('Space') ? 4 : 0) | (on('KeyE') ? 3 : 0);
+  const grams = on('ArrowUp') ? (on('ShiftLeft') || on('ShiftRight') ? 250 : 90) : 0;
+  if (sentPad === buttons + ',' + grams) return;
+  sentPad = buttons + ',' + grams;
+  for (const [a, v] of gaming ? [['botones', buttons]] : [['botones', buttons], ['pedal', grams]]) fetch(`/do?a=${a}&v=${v}`, { method: 'POST' }).catch(() => {});
+}
+for (const type of ['keydown', 'keyup']) addEventListener(type, e => {
+  if (!playing || !doomKeys.includes(e.code)) return;
+  e.preventDefault();
+  if (type === 'keydown') held.add(e.code); else held.delete(e.code);
+  pad();
+});
+addEventListener('blur', () => { held.clear(); if (playing) pad(); });
+
+$('scan').onclick = () => {
+  const page = document.querySelector('#phone iframe');
+  page.src = '/portal/';
+  page.hidden = false;
+  $('scan').hidden = true;
+};
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => act('vista', b.dataset.v));
+document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+  if (['shot', 'maquina'].includes(b.dataset.a)) { $('cup').value = 0; $('peso').value = 0; $('pesoV').textContent = '0.0 g'; }
+  act(b.dataset.a, b.dataset.x);
+});
+$('tactil').onchange = e => { $('toques').hidden = !e.target.checked; act('tactil', e.target.checked ? 1 : 0); };
+$('cup').onchange = e => { $('peso').value = 0; $('pesoV').textContent = '0.0 g'; act('taza', e.target.value); };
+$('peso').oninput = e => { $('pesoV').textContent = (+e.target.value).toFixed(1) + ' g'; act('peso', e.target.value); };
+$('figura').onchange = e => act('figura', e.target.value);
+$('ritmo').onchange = e => act('ritmo', e.target.value);
+$('temp').oninput = e => act('temp', e.target.value);
+soundNames.forEach((name, i) => {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.onclick = () => act('sonido', i);
+  $('sounds').append(b);
+});
+$('vol').oninput = e => $('volV').textContent = e.target.value + ' %';
+$('vel').oninput = e => $('velV').textContent = e.target.value + 'x';
+for (const k of ['bascula', 'wifi', 'sensor']) $(k).onchange = e => act(k, e.target.checked ? 1 : 0);
+$('live').onclick = () => act('envivo');
+$('shots').onchange = e => e.target.value && act('shotreal', e.target.value);
+$('heats').onchange = e => e.target.value && act('encendidoreal', e.target.value);
+fetch('/reales').then(r => r.json()).then(d => {
+  const when = t => new Date(t * 1000).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  d.shots.map((s, i) => $('shots').add(new Option(`#${s.n}, ${when(s.at)}, ${Math.round(s.dur)} s`, i), 1));
+  d.encendidos.map((h, i) => $('heats').add(new Option(when(h.at), i), 1));
+}).catch(() => {});
+frame(); sync().catch(() => {}); setInterval(() => sync().catch(() => {}), 500);
+</script>
+</body>
+</html>

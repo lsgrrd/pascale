@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gaggia con la báscula debajo</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #d9d7d2; color: #222; font: 14px system-ui, sans-serif; }
+  #ui { position: fixed; top: 12px; left: 12px; width: 250px; background: #ffffffe6; padding: 12px; border-radius: 8px; }
+  #ui label { display: block; margin: 5px 0; cursor: pointer; }
+  #ui input[type=range] { width: 100%; }
+  #ui button { font: inherit; padding: 4px 8px; margin: 6px 2px 4px 0; border: 1px solid #bbb; border-radius: 6px; background: #fff; cursor: pointer; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin: 10px 0 0; padding-top: 8px; border-top: 1px solid #ccc; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  @media (max-width: 600px) { dl { display: none; } }
+</style>
+</head>
+<body>
+<div id="ui"><b>Gaggia con la báscula debajo</b>
+  <div id="views"></div>
+  <div id="list"></div>
+  <label>Sacar la báscula <input type="range" id="slide" min="0" max="260" value="0"></label>
+  <label>Desarmar la báscula <input type="range" id="apart" min="0" max="50" value="0"></label>
+  <dl id="facts"></dl></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// material: [colour, metalness, roughness, opacity]
+const STEEL = [0xd0cfca, 1, 0.3], BLACK = [0x17181a, 0.1, 0.45], CHROME = [0xe6e6e6, 1, 0.12];
+const G = "preview/gaggia/", S = "preview/";
+const GROUPS = {
+  maquina: ["Gaggia Classic Pro", true, {
+    acero: STEEL, negro: BLACK, cromo: CHROME, rejilla: [0xb9b9b7, 0.9, 0.25], tanque: [0x24262b, 0.2, 0.12],
+    blanco: [0xf2f2f2, 0, 0.6], luces: [0xa3141c, 0, 0.3], marcas: [0x111111, 0, 0.6], goma: [0x111111, 0, 0.9] }, G],
+  tuyo: ["Portafiltro de bola (el tuyo)", true, { porta_bola: CHROME }, G],
+  original: ["Portafiltro original", false, { porta_original: CHROME, mango_original: BLACK }, G],
+  patas: ["Patas nuevas", true, { patas: CHROME, gomas_patas: [0x0c0c0c, 0, 0.9] }, G],
+  bascula: ["Báscula", true, {
+    base: [0x2c2d30, 0, 0.65], tapa: [0x232427, 0, 0.6], cubierta: [0x2c2d30, 0, 0.65], lilygo: [0x060708, 0.1, 0.2],
+    acrilico: [0x8fa3ad, 0, 0.25, 0.07], soporte: [0x55585e, 0, 0.6], plataforma: [0x2a2b2e, 0, 0.6] }, S],
+  luz: ["Pantalla y luces", true, { puntos: [0xffa51f, 0, 1, 1, 1], simbolos: [0xf4f4f2, 0, 0.6] }, S],
+  interior: ["Interior de la báscula", true, { pcb: [0x2f6b46, 0, 0.6], modulos: [0x7d93a8, 0.1, 0.5],
+    reflector_i: [0xf2efe6, 0, 0.7], reflector_d: [0xf2efe6, 0, 0.7],
+    grapa_bateria: [0x55585e, 0, 0.6], grapa_hx711: [0x55585e, 0, 0.6], grapa_cargador: [0x55585e, 0, 0.6] }, S],
+  arnes: ["Arnés a la cafetera", true, { arnes: [0x141414, 0, 0.7] }, G],
+  bracket: ["Bracket de metal", true, { bracket: STEEL, tornillos: CHROME }, G],
+  taza: ["Vaso", true, { taza: [0xdfeef2, 0, 0.05, 0.35] }, G],
+};
+const SCALE = ["bascula", "luz", "interior"], SLIDES = [...SCALE, "bracket", "taza"];
+// How far each piece of the scale moves when it is taken apart
+const APART = { modulos: 0.6, grapa_bateria: 1, grapa_hx711: 1, grapa_cargador: 1, pcb: 0.8, reflector_i: 1.5, reflector_d: 1.5, lilygo: 1.3, pantalla: 1.3, cubierta: 1.6, tapa: 2, puntos: 2,
+  simbolos: 2, acrilico: 2.7, soporte: 2.9, plataforma: 3.6 };
+const VIEWS = { "3/4": [-430, -760, 480], Frente: [0, -1150, 250], Lado: [1150, 178, 230], Detalle: [-230, -330, 230],
+  Botones: [0, -150, 330], Atrás: [420, 900, 330] };
+const FACTS = [["altura_bajo_maquina", "Mesa a máquina"], ["patas_suben", "Suben la máquina"], ["altura_total", "Altura total"],
+  ["aire_sobre_bracket", "Aire sobre el bracket"], ["aire_lados", "Aire a cada lado"], ["charola_a_bracket", "Charola a bracket"],
+  ["taza_sin_fondo", "Para la taza, sin fondo"], ["taza_original", "Para la taza, original"]];
+
+THREE.Object3D.DefaultUp.set(0, 0, 1);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xd9d7d2);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 5, 6000);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.maxPolarAngle = Math.PI / 2 - 0.01;
+
+// A small studio so the steel has something to reflect
+const studio = new THREE.Scene();
+const light = (w, h, pos, v) => {
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(v, v, v), side: THREE.DoubleSide }));
+  p.position.set(...pos); p.lookAt(0, 0, 0); studio.add(p);
+};
+studio.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.MeshBasicMaterial({ color: 0x55544f, side: THREE.BackSide })));
+light(16, 16, [0, 0, 20], 2); light(7, 26, [-18, -12, 4], 2.6); light(5, 22, [10, -20, 5], 1.6); light(6, 24, [22, 4, 4], 1.5);
+light(9, 26, [-4, -24, 3], 0.12); light(8, 26, [20, -10, 3], 0.1);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(studio, 0.03).texture;
+
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(-350, -450, 900);
+sun.target.position.set(0, 150, 0);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -420, right: 420, top: 420, bottom: -420, near: 100, far: 2000 });
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.6; sun.shadow.radius = 5;
+scene.add(sun, sun.target);
+const table = new THREE.Mesh(new THREE.CircleGeometry(2500, 64), new THREE.MeshStandardMaterial({ color: 0x8d8a83, roughness: 0.9, envMapIntensity: 0.5 }));
+table.receiveShadow = true;
+scene.add(table);
+
+const groups = {}, loader = new THREE.STLLoader(), list = document.getElementById("list");
+let pending = 0;
+for (const [key, [label, on, files, dir]] of Object.entries(GROUPS)) {
+  const g = groups[key] = new THREE.Group();
+  g.visible = on;
+  scene.add(g);
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="checkbox" id="${key}" ${on ? "checked" : ""}> ${label}`;
+  l.firstChild.addEventListener("change", e => {
+    g.visible = e.target.checked;
+    const other = { tuyo: "original", original: "tuyo" }[key];     // only one portafilter at a time
+    if (other && g.visible) { groups[other].visible = false; document.getElementById(other).checked = false; }
+  });
+  list.append(l);
+  for (const [name, [color, metalness, roughness, opacity = 1, glow = 0]] of Object.entries(files)) {
+    pending++;
+    loader.load(`${dir}${name}.stl?t=${Date.now()}`, geo => {
+      const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), metalness, roughness,
+        transparent: opacity < 1, opacity, depthWrite: opacity === 1, flatShading: false });
+      const mesh = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ color: mat.color, toneMapped: false }) : mat);
+      mesh.name = name;
+      mesh.castShadow = opacity === 1;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+      if (!--pending) document.body.dataset.ready = "1";
+    }, undefined, () => console.error("Falta " + name + ".stl: corre just case y just gaggia"));
+  }
+}
+document.getElementById("slide").addEventListener("input", e => {
+  SLIDES.forEach(k => { groups[k].position.y = -e.target.value; });
+  groups.arnes.position.y = -e.target.value;
+});
+let wasApart = 0;
+// Apart, the machine and what rests on the scale get out of the way
+document.getElementById("apart").addEventListener("input", e => {
+  const apart = +e.target.value;
+  if (!apart !== !wasApart) apart ? look([0, 80, 85], [-330, -560, 380]) : view("3/4");
+  wasApart = apart;
+  SCALE.forEach(k => groups[k].children.forEach(m => { m.position.z = (m.userData.z || 0) + apart * (APART[m.name] || 0); }));
+  ["maquina", "tuyo", "original", "patas", "bracket", "taza", "arnes"].forEach(k => {
+    groups[k].visible = !apart && document.getElementById(k).checked;
+  });
+});
+function look(target, from) {
+  controls.target.set(...target);
+  camera.position.set(...from);
+  if (innerWidth < innerHeight) camera.position.sub(controls.target).multiplyScalar(1.5).add(controls.target);
+  controls.update();
+}
+function view(name) {
+  look([0, ...({ Detalle: [60, 70], Botones: [22, 25], Atrás: [200, 130] }[name] || [150, 205])], VIEWS[name]);
+}
+for (const name in VIEWS) {
+  const b = document.createElement("button");
+  b.textContent = name;
+  b.onclick = () => view(name);
+  document.getElementById("views").append(b);
+}
+fetch(G + "medidas.json", { cache: "no-store" }).then(r => r.json()).then(f => {
+  SCALE.forEach(k => { groups[k].position.z = f.bascula_sube; });
+  const [x, y, w, h] = f.pantalla, shot = new THREE.TextureLoader().load("pantalla.png");
+  shot.encoding = THREE.sRGBEncoding;
+  shot.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: shot, toneMapped: false }));
+  screen.name = "pantalla";
+  screen.userData.z = 23.95;          // on the glass
+  screen.position.set(x, y, 23.95);
+  groups.luz.add(screen);
+  document.getElementById("facts").innerHTML = FACTS.map(([k, t]) => `<dt>${t}</dt><dd>${f[k]} mm</dd>`).join("");
+});
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+view("3/4");
+(function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+</script>
+</body>
+</html>
